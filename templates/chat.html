@@ -1,0 +1,296 @@
+<!DOCTYPE html>
+<html>
+<head>
+    <title>Ollama Chatbot</title>
+    <link rel="stylesheet" href="/static/style.css">
+</head>
+<body class="chat-body">
+
+<div class="app">
+
+    <aside class="sidebar">
+        <h2>Ollama</h2>
+
+        <button class="new-chat" onclick="createChat()">+ New Chat</button>
+
+        <div id="chat-list"></div>
+
+        <a href="/logout" class="logout">Logout</a>
+    </aside>
+
+    <main class="main">
+        <header>
+            <h3>Welcome, {{ username }}</h3>
+            <span>Local AI Chatbot</span>
+        </header>
+
+        <div id="messages" class="messages">
+            <div class="empty">
+                <h1>How can I help you today?</h1>
+                <p>Select a chat or start a new one.</p>
+            </div>
+        </div>
+
+        <div class="input-box">
+            <input id="user-input" placeholder="Message Ollama...">
+            <button onclick="sendMessage()">➤</button>
+        </div>
+    </main>
+
+</div>
+
+<div id="context-menu" class="context-menu">
+    <div onclick="deleteCurrentChat()">Delete Chat</div>
+</div>
+
+<script>
+let currentChatId = null;
+
+async function loadChats() {
+    const res = await fetch("/chats");
+    const chats = await res.json();
+
+    const list = document.getElementById("chat-list");
+    list.innerHTML = "";
+
+    chats.forEach(chat => {
+        const row = document.createElement("div");
+        row.className = "chat-row";
+
+        row.addEventListener("contextmenu", function(e) {
+            e.preventDefault();
+
+            const menu = document.getElementById("context-menu");
+            menu.style.left = e.pageX + "px";
+            menu.style.top = e.pageY + "px";
+            menu.style.display = "block";
+            menu.dataset.chatid = chat.id;
+        });
+
+        const title = document.createElement("div");
+        title.className = "chat-item";
+        title.innerText = chat.title;
+        title.onclick = () => loadMessages(chat.id);
+
+        const menuBtn = document.createElement("button");
+        menuBtn.className = "menu-btn";
+        menuBtn.innerHTML = "⋮";
+
+        const dropdown = document.createElement("div");
+        dropdown.className = "dropdown-menu";
+
+        const deleteOption = document.createElement("div");
+        deleteOption.innerText = "Delete Chat";
+        deleteOption.onclick = async (e) => {
+            e.stopPropagation();
+            dropdown.style.display = "none";
+            await deleteChat(chat.id);
+        };
+
+        dropdown.appendChild(deleteOption);
+
+        menuBtn.onclick = (e) => {
+            e.stopPropagation();
+
+            document.querySelectorAll(".dropdown-menu").forEach(menu => {
+                if (menu !== dropdown) {
+                    menu.style.display = "none";
+                }
+            });
+
+            dropdown.style.display =
+                dropdown.style.display === "block" ? "none" : "block";
+        };
+
+        row.appendChild(title);
+        row.appendChild(menuBtn);
+        row.appendChild(dropdown);
+
+        list.appendChild(row);
+    });
+}
+
+async function createChat() {
+    const res = await fetch("/new-chat", {
+        method: "POST"
+    });
+
+    const data = await res.json();
+
+    if (!data.success) return;
+
+    currentChatId = data.chat_id;
+
+    document.getElementById("messages").innerHTML = `
+        <div class="empty">
+            <h1>How can I help you today?</h1>
+            <p>Start typing below.</p>
+        </div>
+    `;
+
+    await loadChats();
+}
+
+async function loadMessages(chatId) {
+    currentChatId = chatId;
+
+    const res = await fetch(`/messages/${chatId}`);
+    const messages = await res.json();
+
+    const box = document.getElementById("messages");
+    box.innerHTML = "";
+
+    if (messages.length === 0) {
+        box.innerHTML = `
+            <div class="empty">
+                <h1>New Chat</h1>
+                <p>Start typing below.</p>
+            </div>
+        `;
+        return;
+    }
+
+    messages.forEach(msg => {
+        addMessage(msg.sender, msg.message);
+    });
+}
+
+function clearEmptyMessage() {
+    const empty = document.querySelector(".empty");
+    if (empty) {
+        empty.remove();
+    }
+}
+
+function addMessage(sender, text) {
+    clearEmptyMessage();
+
+    const box = document.getElementById("messages");
+
+    const div = document.createElement("div");
+    div.className = sender === "user" ? "msg user-msg" : "msg bot-msg";
+    div.innerText = text;
+
+    box.appendChild(div);
+    box.scrollTop = box.scrollHeight;
+}
+
+function addChatGPTLoader() {
+    clearEmptyMessage();
+
+    const box = document.getElementById("messages");
+
+    const loader = document.createElement("div");
+    loader.className = "msg bot-msg loader-message";
+    loader.id = "loader";
+
+    loader.innerHTML = `
+        <div class="loader-row">
+            <span class="loader-dot"></span>
+            <span class="loader-dot"></span>
+            <span class="loader-dot"></span>
+        </div>
+    `;
+
+    box.appendChild(loader);
+    box.scrollTop = box.scrollHeight;
+}
+
+function removeLoader() {
+    const loader = document.getElementById("loader");
+
+    if (loader) {
+        loader.remove();
+    }
+}
+
+async function sendMessage() {
+    const input = document.getElementById("user-input");
+    const text = input.value.trim();
+
+    if (!text) return;
+
+    if (!currentChatId) {
+        await createChat();
+    }
+
+    addMessage("user", text);
+    input.value = "";
+
+    addChatGPTLoader();
+
+    const res = await fetch("/send", {
+        method: "POST",
+        headers: {
+            "Content-Type": "application/json"
+        },
+        body: JSON.stringify({
+            chat_id: currentChatId,
+            message: text
+        })
+    });
+
+    const data = await res.json();
+
+    removeLoader();
+    addMessage("bot", data.reply);
+
+    await loadChats();
+}
+
+async function deleteChat(chatId) {
+    const confirmDelete = confirm("Delete this chat?");
+    if (!confirmDelete) return;
+
+    const res = await fetch(`/delete-chat/${chatId}`, {
+        method: "DELETE"
+    });
+
+    const data = await res.json();
+
+    if (data.success) {
+        if (Number(currentChatId) === Number(chatId)) {
+            currentChatId = null;
+
+            document.getElementById("messages").innerHTML = `
+                <div class="empty">
+                    <h1>How can I help you today?</h1>
+                    <p>Select a chat or start a new one.</p>
+                </div>
+            `;
+        }
+
+        await loadChats();
+    }
+}
+
+function deleteCurrentChat() {
+    const menu = document.getElementById("context-menu");
+    const chatId = menu.dataset.chatid;
+
+    menu.style.display = "none";
+
+    if (chatId) {
+        deleteChat(chatId);
+    }
+}
+
+document.addEventListener("click", () => {
+    document.querySelectorAll(".dropdown-menu").forEach(menu => {
+        menu.style.display = "none";
+    });
+
+    document.getElementById("context-menu").style.display = "none";
+});
+
+document.getElementById("user-input").addEventListener("keydown", e => {
+    if (e.key === "Enter") {
+        sendMessage();
+    }
+});
+
+loadChats();
+</script>
+
+</body>
+</html>

@@ -1,0 +1,135 @@
+<!DOCTYPE html>
+<html>
+<head>
+    <title>Ollama Chat Login</title>
+    <link rel="stylesheet" href="/static/style.css">
+</head>
+<body class="auth-body">
+
+<div class="auth-card">
+
+    <h1>Ollama Chat</h1>
+    <p class="subtitle">Your private local AI assistant</p>
+
+    <div id="login-form">
+        <h2>Login</h2>
+        <input id="login-username" placeholder="Username">
+        <input id="login-password" type="password" placeholder="Password">
+        <button onclick="login()">Login</button>
+        <p onclick="showSignup()">Create an account</p>
+        <p onclick="showForgot()">Forgot password?</p>
+    </div>
+
+    <div id="signup-form" class="hidden">
+        <h2>Sign Up</h2>
+        <input id="fullname" placeholder="Full name">
+        <input id="email" placeholder="Email">
+        <input id="username" placeholder="Username">
+        <input id="password" type="password" placeholder="Password">
+        <button onclick="signup()">Sign Up</button>
+        <p onclick="showLogin()">Already have an account?</p>
+    </div>
+
+    <div id="forgot-form" class="hidden">
+        <h2>Reset Password</h2>
+        <input id="reset-email" placeholder="Registered email">
+        <input id="new-password" type="password" placeholder="New password">
+        <button onclick="forgotPassword()">Reset Password</button>
+        <p onclick="showLogin()">Back to login</p>
+    </div>
+
+    <div id="msg"></div>
+
+</div>
+
+<script>
+function showLogin() {
+    loginForm();
+}
+
+function loginForm() {
+    document.getElementById("login-form").classList.remove("hidden");
+    document.getElementById("signup-form").classList.add("hidden");
+    document.getElementById("forgot-form").classList.add("hidden");
+}
+
+function showSignup() {
+    document.getElementById("login-form").classList.add("hidden");
+    document.getElementById("signup-form").classList.remove("hidden");
+    document.getElementById("forgot-form").classList.add("hidden");
+}
+
+function showForgot() {
+    document.getElementById("login-form").classList.add("hidden");
+    document.getElementById("signup-form").classList.add("hidden");
+    document.getElementById("forgot-form").classList.remove("hidden");
+}
+
+function showMsg(text) {
+    document.getElementById("msg").innerText = text;
+}
+
+async function signup() {
+    const res = await fetch("/signup", {
+        method: "POST",
+        headers: {"Content-Type": "application/json"},
+        body: JSON.stringify({
+            fullname: fullname.value,
+            email: email.value,
+            username: username.value,
+            password: password.value
+        })
+    });
+
+    const data = await res.json();
+
+    if (data.success) {
+        showMsg("Account created. Please login.");
+        loginForm();
+    } else {
+        showMsg(data.message);
+    }
+}
+
+async function login() {
+    const res = await fetch("/login", {
+        method: "POST",
+        headers: {"Content-Type": "application/json"},
+        body: JSON.stringify({
+            username: document.getElementById("login-username").value,
+            password: document.getElementById("login-password").value
+        })
+    });
+
+    const data = await res.json();
+
+    if (data.success) {
+        window.location.href = "/chat";
+    } else {
+        showMsg(data.message);
+    }
+}
+
+async function forgotPassword() {
+    const res = await fetch("/forgot-password", {
+        method: "POST",
+        headers: {"Content-Type": "application/json"},
+        body: JSON.stringify({
+            email: document.getElementById("reset-email").value,
+            new_password: document.getElementById("new-password").value
+        })
+    });
+
+    const data = await res.json();
+
+    if (data.success) {
+        showMsg("Password updated. Please login.");
+        loginForm();
+    } else {
+        showMsg(data.message);
+    }
+}
+</script>
+
+</body>
+</html>
